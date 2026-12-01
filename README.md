@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🎟️ Ticket to Wonder
 
-## Getting Started
+Expand your intellect in any topic and learn something new. Spin a Ferris wheel of 12 topics, pick a subtopic, and get an AI-written session: summary, adaptive detail sections, trusted-source links, a quiz, and a reflection. Earn tickets and prize ribbons.
 
-First, run the development server:
+## Stack
+
+| Layer | Choice |
+|---|---|
+| Framework | Next.js (App Router) + TypeScript |
+| Styling | Plain CSS variables (fairground theme, light and dark) |
+| Auth + DB | Supabase (email/password, Postgres, row-level security) |
+| AI | Swappable provider layer: **Claude** (default), **Gemini** (free tier), or **mock** (no key) |
+| Validation | Zod |
+
+## Run it
 
 ```bash
+npm install
+cp .env.example .env.local   # then fill in the Supabase values
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. Create a free project at supabase.com. Copy the project URL and anon key into `.env.local`.
+2. In the Supabase SQL editor, run `supabase/schema.sql`.
+3. For quick local testing, turn off **Confirm email** under Authentication > Providers > Email.
+4. Leave `AI_PROVIDER=mock` to try the whole flow with placeholder content and no API key.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Switching AI providers
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Set `AI_PROVIDER` in `.env.local`:
 
-## Learn More
+| Value | Needs | Notes |
+|---|---|---|
+| `mock` | nothing | Labelled placeholder text. Good for development and offline demos. |
+| `anthropic` | `ANTHROPIC_API_KEY` | Uses the model in `ANTHROPIC_MODEL`. With `USE_WEB_SEARCH=true`, sources come from live search restricted to trusted sites. |
+| `gemini` | `GEMINI_API_KEY` | Google AI Studio free tier. No live search, so sources fall back to trusted-site search links. Check AI Studio for the current free model name. |
 
-To learn more about Next.js, take a look at the following resources:
+If the chosen provider has no key, the app quietly falls back to mock. Adding a provider means one new file in `src/lib/ai/` and one line in `src/lib/ai/index.ts`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## How a session is made
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. The browser sends the topic and subtopic to `POST /api/session` with the user's Supabase token.
+2. The server checks the token, validates the input, and looks for a cached result (same topic + subtopic).
+3. On a miss it applies a per-user hourly limit, builds the prompt, and calls the provider.
+4. `extractJson` handles messy replies (code fences, preambles), then Zod validates the shape. One retry on failure.
+5. Sources come from the search tool's own results, never from URLs the model wrote.
+6. The result is cached for everyone and returned.
 
-## Deploy on Vercel
+## Security notes
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- AI keys live on the server only. The browser never calls an AI provider.
+- Row-level security: users can only read and write their own rides. `content_cache` has no public policies.
+- Points are computed by the database, not the client. The quiz score is still reported by the client, which is fine for a prototype. For production, grade answers on the server.
+- The rate limiter is in-memory. On serverless hosting, use a shared store such as Upstash Redis.
+- Set a monthly spend limit in your AI provider's console.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Roadmap ideas
+
+Server-side grading, streak badges, sound effects, a "flag this content" button, and a share card for finished rides.
